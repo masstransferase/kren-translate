@@ -6,7 +6,7 @@ KREN bundles the following open-source packages. Versions are locked by `package
 | --- | --- | --- | --- | --- |
 | `harper.js` | 2.4.0 | Apache-2.0 | Elijah Potter and contributors | <https://github.com/Automattic/harper> |
 | `fflate` | 0.8.3 | MIT | Arjun Barrett | <https://github.com/101arrowz/fflate> |
-| `fast-xml-parser` | 5.12.0 | MIT | Amit Kumar Gupta | <https://github.com/NaturalIntelligence/fast-xml-parser> |
+| `fast-xml-parser` | 5.12.1 | MIT | Amit Kumar Gupta | <https://github.com/NaturalIntelligence/fast-xml-parser> |
 | `fast-xml-builder` | 1.3.2 | MIT | Natural Intelligence | <https://github.com/NaturalIntelligence/fast-xml-parser> |
 | `@nodable/entities` | 3.1.0 | MIT | Amit Gupta | <https://github.com/nodable/valgen> |
 | `anynum` | 1.0.1 | MIT | Natural Intelligence | <https://github.com/NaturalIntelligence/anynum> |

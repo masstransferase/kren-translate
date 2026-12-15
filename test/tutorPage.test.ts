@@ -1725,7 +1725,9 @@ Follow the visible lesson recipe for level B2, 6 examples of 11 to 18 words, and
       .toHaveLength(1);
     expect(concurrentStatus).toContain('id="tutor-action-lesson-busy"');
     expect(concurrentStatus).toContain('Drafting the lesson.');
-    expect(concurrentStatus).toContain('The earlier request failed.');
+    // Changed 2026-12-15 (I141, owner A): the failure sits beside the button that failed, not in the status region under the page heading.
+    expect(concurrentStatus).not.toContain('The earlier request failed.');
+    expect(load(concurrentOutput)('.tutor-lesson-section [data-tutor-lesson-status]').text()).toContain('The earlier request failed.');
     expect(overlay).toContain('role="alert" aria-live="assertive"');
     expect(overlay).toContain('Redrafting the lesson. Please wait.');
     expect(overlay).toContain('>Cancel</button>');

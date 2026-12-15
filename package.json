@@ -2,7 +2,7 @@
   "name": "kren-translate",
   "displayName": "KREN: LLM-based Multilingual Dictionary, Translate & Rewrite",
   "description": "LLM-based dictionaries, translation, rewriting, and an AI English Tutor with lessons, practice, and spoken conversation, plus offline English grammar checking and read aloud inside VS Code.",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "private": true,
   "publisher": "masstransferase",
   "license": "PolyForm-Noncommercial-1.0.0",
@@ -2324,8 +2324,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@kren/core": "file:vendor/kren-core-0.46.1.tgz",
-    "fast-xml-parser": "^5.12.0",
+    "@kren/core": "file:vendor/kren-core-0.46.2.tgz",
+    "fast-xml-parser": "^5.12.1",
     "harper.js": "^2.4.0"
   },
   "overrides": {

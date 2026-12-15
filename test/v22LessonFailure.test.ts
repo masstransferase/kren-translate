@@ -44,7 +44,8 @@ it('shows the calm sentence and a collapsed Show reasons control holding the rea
   expect(view.tutorState.lessonFailure).not.toContain(reasons);
 
   const $ = pageFor(view);
-  const block = $('[data-tutor-action-status] [data-tutor-lesson-failure]');
+  // Changed 2026-12-15 (I141, owner A): the failure sits beside the button that failed, not in the status region under the page heading.
+  const block = $('[data-tutor-lesson-status] [data-tutor-lesson-failure]');
   expect(block).toHaveLength(1);
   expect(block.hasClass('tutor-failure')).toBe(true);
   expect(block.children('p').first().text()).toBe(CALM);
@@ -72,9 +73,10 @@ it('keeps a provider failure as the whole message with no Show reasons control',
   expect(view.tutorState.lessonFailure).toBe('The lesson request failed. Try again.');
   expect(view.tutorState.lessonFailureReasons).toBeUndefined();
   const $ = pageFor(view);
-  expect($('[data-tutor-action-status] .tutor-failure').text()).toBe('The lesson request failed. Try again.');
+  expect($('[data-tutor-lesson-status] .tutor-failure').text()).toBe('The lesson request failed. Try again.');
+  expect($('[data-tutor-action-status] .tutor-failure')).toHaveLength(0);
   expect($('[data-tutor-lesson-failure], [data-tutor-lesson-failure-reasons]')).toHaveLength(0);
-  expect($('[data-tutor-action-status] summary:contains("Show reasons")')).toHaveLength(0);
+  expect($('[data-tutor-lesson-status] summary:contains("Show reasons")')).toHaveLength(0);
 });
 
 it('clears the reasons when the next draft starts', async () => {

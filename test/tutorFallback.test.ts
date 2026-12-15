@@ -70,7 +70,8 @@ const exhaustedQuota = () => new Response(JSON.stringify({
         quotaMetric: 'generativelanguage.googleapis.com/generate_content_free_tier_requests',
         quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier',
         quotaDimensions: { location: 'global', model: 'gemini-3.8-flash' },
-        quotaValue: '0'
+        // Changed 2026-12-14: F14 (I129, owner decision 1A), a positive limit keeps this a used-up daily quota.
+        quotaValue: '20'
       }]
     }]
   }

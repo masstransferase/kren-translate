@@ -1,4 +1,4 @@
-import { classifyGeminiRateLimit } from '@kren/core';
+import { classifyGeminiRateLimit, MAX_GOOGLE_RETRY_DELAY_MS } from '@kren/core';
 export { classifyGeminiRateLimit, type GeminiQuotaCategory, type GeminiRateLimitClassification } from '@kren/core';
 import * as coreRequests from '@kren/core/provider-requests';
 import { buildGeminiRewriteRequestBody, buildGeminiRequestBody, thinkingLevelForModel, configuredThinkingLevel, systemInstruction, rewriteSystemInstruction, rewriteOutputViolation, type GeminiThinkingLevel } from '@kren/core/provider-requests';
@@ -229,7 +229,7 @@ export class GeminiProvider implements TranslationProvider, LanguageModelProvide
         if (cause === 'quotaExhausted') return new ProviderError(providerHttpError('Gemini', status) + geminiErrorMetadata(envelope), this.modelAction, false, status, 'quotaExhausted');
         if (retryable) return new ProviderError(
           `Gemini returned a temporary ${status} response after ${count} ${count === 1 ? 'attempt' : 'attempts'}. Try again shortly or choose another Gemini model.`, this.modelAction, true, status);
-        return new ProviderError(providerHttpError('Gemini', status));
+        return new ProviderError(providerHttpError('Gemini', status), this.modelAction, false, status);
       },
       refused: () => new ProviderError('Gemini returned no result.', this.modelAction, false, undefined, 'refused'),
       decode: envelope => {
@@ -250,7 +250,8 @@ function retryDelayMs(
 ): number {
   const googleDelay = payload === undefined
     ? undefined : classifyGeminiRateLimit(payload).retryDelayMs;
-  if (googleDelay !== undefined) return googleDelay;
+  // I133 (2026-12-14): Google's delay is honored up to core's ceiling, never longer.
+  if (googleDelay !== undefined) return Math.min(googleDelay, MAX_GOOGLE_RETRY_DELAY_MS);
   return coreRetryDelayMs(attempt, retryAfter, {
     baseDelayMs: 1_250,
     jitterMs: 500,
@@ -260,8 +261,9 @@ function retryDelayMs(
 
 /** Whitelisted structured diagnostics, never the provider's free-text message or links. */
 export function geminiErrorMetadata(payload: unknown): string {
-  const { quotaCategory, quotaLimit, retryDelayMs } = classifyGeminiRateLimit(payload);
-  const fields = { ...(quotaCategory ? { quotaCategory } : {}), ...(quotaLimit === undefined ? {} : { limit: quotaLimit }), ...(retryDelayMs === undefined ? {} : { retryDelay: `${retryDelayMs / 1000}s` }) };
+  const { kind, quotaCategory, quotaLimit, retryDelayMs } = classifyGeminiRateLimit(payload);
+  const limit = quotaLimit ?? (kind === 'modelUnavailable' ? '0' : undefined);
+  const fields = { ...(quotaCategory ? { quotaCategory } : {}), ...(limit === undefined ? {} : { limit }), ...(retryDelayMs === undefined ? {} : { retryDelay: `${retryDelayMs / 1000}s` }) };
   return Object.keys(fields).length ? ` ${JSON.stringify(fields)}` : '';
 }
 

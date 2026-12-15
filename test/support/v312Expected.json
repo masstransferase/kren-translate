@@ -10569,11 +10569,11 @@
       "groq:openai/gpt-oss-120b:medium=medium",
       "groq:openai/gpt-oss-120b:high=high",
       "groq:openai/gpt-oss-120b:minimal=minimal",
-      "cloudflare:@cf/meta/llama-3.1-8b-instruct:auto=none",
-      "cloudflare:@cf/meta/llama-3.1-8b-instruct:low=low",
-      "cloudflare:@cf/meta/llama-3.1-8b-instruct:medium=medium",
-      "cloudflare:@cf/meta/llama-3.1-8b-instruct:high=high",
-      "cloudflare:@cf/meta/llama-3.1-8b-instruct:minimal=minimal",
+      "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast:auto=none",
+      "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast:low=low",
+      "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast:medium=medium",
+      "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast:high=high",
+      "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast:minimal=minimal",
       "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast:auto=none",
       "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast:low=low",
       "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast:medium=medium",
@@ -16432,7 +16432,7 @@
       {
         "url": "https://api.cloudflare.com/client/v4/accounts/fixture-secret/ai/v1/chat/completions",
         "body": {
-          "model": "@cf/meta/llama-3.1-8b-instruct",
+          "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
           "messages": [
             {
               "role": "system",
@@ -16569,7 +16569,7 @@
       {
         "url": "https://api.cloudflare.com/client/v4/accounts/fixture-secret/ai/v1/chat/completions",
         "body": {
-          "model": "@cf/meta/llama-3.1-8b-instruct",
+          "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
           "messages": [
             {
               "role": "system",
@@ -17026,7 +17026,7 @@
       {
         "url": "https://api.cloudflare.com/client/v4/accounts/fixture-secret/ai/v1/chat/completions",
         "body": {
-          "model": "@cf/meta/llama-3.1-8b-instruct",
+          "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
           "messages": [
             {
               "role": "system",
@@ -19445,7 +19445,7 @@
       {
         "url": "https://api.cloudflare.com/client/v4/accounts/fixture-secret/ai/v1/chat/completions",
         "body": {
-          "model": "@cf/meta/llama-3.1-8b-instruct",
+          "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
           "messages": [
             {
               "role": "system",

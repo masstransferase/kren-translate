@@ -1,3 +1,4 @@
+import { modelUnavailableMessage } from '@kren/core';
 import { waitForRetry } from '@kren/core/retry';
 import { classifyRequestStatus, requestRetryDelay, responseRefused, safeCodes, safeRoute, identifier, boundedTransportAttempts, centerTransportAttempts, consumeRequestBudget, routeBudgetAvailable, requestBoundary, retryAttempt, shouldFallback, shouldRetryContent, recoveryAfterFailure, failureActions, compatibilityFailureCause, decisionUsageEvent, decisionFailureEvent } from '@kren/core/request-decisions';
 export { classifyRequestStatus, requestRetryDelay };
@@ -21,7 +22,7 @@ import type { LanguageModelRoutingProvider, LanguageModelRoutingEffort } from '.
 export type RequestFeature = 'translate' | 'rewrite' | 'explain' | 'userDictionary' | 'grammar' | 'tutor';
 export type RequestKind = Exclude<keyof typeof TUTOR_THINKING_MODES, 'liveSessionCredential'> | 'capture' | 'grammar' | 'rewrite' | 'explain';
 export type FindingCode = 'unreadableOutput' | 'requiredField' | 'wordCount' | 'excerpt' | 'contentRejected' | 'refused';
-export type FailureCause = 'noResponse' | 'authenticationRejected' | 'quotaExhausted' | 'rateLimit' |
+export type FailureCause = 'noResponse' | 'authenticationRejected' | 'quotaExhausted' | 'modelUnavailable' | 'rateLimit' |
   'overloaded' | 'serviceUnavailable' | 'requestRejected' | 'unreadableOutput' | 'contentRejected' | 'refused' | 'budget' | 'deadline';
 export type ReaderAction = 'retry' | 'checkQuota' | 'setCredential' | 'configureProvider';
 
@@ -136,8 +137,11 @@ class CenterFailure extends ProviderError {
   constructor(override readonly cause: FailureCause, route: RequestRoute, status?: number, retryable = false,
     readonly validationEscalation = false) {
     super('Language-model request failed.', undefined, retryable, status,
-      cause === 'quotaExhausted' ? 'quotaExhausted' : cause === 'overloaded' ? 'overloaded'
-        : cause === 'unreadableOutput' ? 'structuredOutput' : cause === 'refused' ? 'refused' : undefined);
+      cause === 'quotaExhausted' ? 'quotaExhausted'
+        : cause === 'modelUnavailable' ? 'modelUnavailable'
+          : cause === 'overloaded' ? 'overloaded'
+            : cause === 'unreadableOutput' ? 'structuredOutput'
+              : cause === 'refused' ? 'refused' : undefined);
     this.attemptedRoute = route;
   }
 }
@@ -230,6 +234,10 @@ export async function requestWithRetry<T>(call: TransportRequest<T>, dependencie
     failure(classification.cause, response ? httpFailure(request.provider, response.status, envelope) : 'no response');
     if (!retryAttempt(classification.retryable, index, attempts)) {
       const error = call.failure({ ...classification, status: response?.status, envelope, attempts: index + 1 });
+      if (classification.cause === 'modelUnavailable') {
+        throw new ProviderError(modelUnavailableMessage(request.model, request.geminiProfile ?? 'standard'),
+          error.action, false, response?.status, 'modelUnavailable');
+      }
       throw new ProviderError(error.message, error.action, classification.retryable, response?.status,
         classification.cause === 'quotaExhausted' ? 'quotaExhausted' : classification.cause === 'overloaded' ? 'overloaded' : error.reason);
     }
@@ -320,6 +328,7 @@ export class RequestCenter {
         if (!response) {
           cause = exception instanceof ProviderError && exception.reason === 'refused' ? 'refused'
             : exception instanceof ProviderError && exception.reason === 'structuredOutput' ? 'unreadableOutput'
+            : exception instanceof ProviderError && exception.reason === 'modelUnavailable' ? 'modelUnavailable'
             : exception instanceof ProviderError && exception.reason === 'quotaExhausted' ? 'quotaExhausted'
               : exception instanceof ProviderError && exception.reason === 'overloaded' ? 'overloaded' : 'noResponse';
           retryable = cause === 'noResponse' && (!(exception instanceof ProviderError) || exception.retryable);
@@ -409,6 +418,7 @@ export class RequestCenter {
         } catch (error) {
           check();
           if (!(error instanceof CenterFailure)) {
+            if (error instanceof ProviderError && error.reason === 'modelUnavailable') return fail('modelUnavailable', route);
             if (error instanceof ProviderError && error.reason === 'quotaExhausted') return fail('quotaExhausted', route);
             return fail('noResponse', history.at(-1)?.route);
           }
@@ -542,6 +552,10 @@ export function presentRequestFailure(outcome: FailedRequest, context: {
   let message: string;
   if (outcome.cause === 'missingCredentials' && outcome.missingCredentials) {
     message = missingCredentialMessage(outcome.missingCredentials);
+  } else if (outcome.cause === 'modelUnavailable') {
+    message = route
+      ? modelUnavailableMessage(route.model, route.geminiProfile)
+      : `${name} model is not available on this key. Choose another model.`;
   } else if (outcome.cause === 'quotaExhausted') {
     const window = context.quotaCategory === 'perDay' ? ' daily'
       : context.quotaCategory === 'perMinute' ? ' per-minute'

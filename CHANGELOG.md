@@ -4,6 +4,23 @@ This changelog describes KREN for Visual Studio Code.
 
 ## Unreleased
 
+## 2.0.5
+
+Fixes for Google's Gemini 4 models and the Model lists.
+
+### Fixed in 2.0.5
+
+- **Gemini 4 models work.** Requests to Gemini 4 models such as Hydrogen and Neon no longer fail with "Gemini request failed (400)": KREN now asks them for a thinking level they accept.
+- **A model your key cannot use says so.** When Google refuses a model on your key's tier, for example a paid-only model on the Free Tier key, KREN says "<model> is not available on the Free Tier key. Choose the Paid profile or another model." and stops. It no longer reports a used-up daily limit, and it no longer switches to another provider or the fallback model for that request.
+- **Refreshed Model lists are kept.** A list you refresh in Settings stays after a window reload, and a refresh that fails keeps the list you had.
+- **Chat models only.** The Gemini Model lists no longer offer image, robotics or Nano Banana models.
+- **Read Aloud from the clipboard menu.** KREN: Use Clipboard now offers Read Aloud, which reads the copied text aloud.
+- **No long silent wait after a Gemini limit.** When Google asks KREN to wait before retrying, KREN waits at most 60 seconds per retry. A Redraft after a per-minute limit could otherwise spin with no message for as long as Google asked.
+- **Cloudflare works again.** Cloudflare retired the smaller Workers AI models, which now answer "Cloudflare request failed (410)". KREN offers only `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, which Fast steps now use too, and sends a saved choice of a retired model as that one.
+- **A failed lesson says why, where you pressed Draft.** In the AI English Tutor, when Draft or Redraft fails, the reason (for example that a model is not available on the Free Tier key) now appears in the LESSON section in place of "Check your lesson settings, then draft the lesson."; a failed Practice now says why beside Practice. Both used to appear only at the top of the tutor page.
+- **Configure Model opens that feature's LLM ROUTING.** Pressing a "Configure <provider> Model" button on a failure dialog now opens KREN Settings with the failing feature's LLM ROUTING section unfolded, scrolled into view and focused instead of opening Settings folded at the top. A Gemini model that your key does not include (for example Gemini 4 Neon on the Free Tier key) now offers that button too; it used to show only OK.
+- **Cancel on a failure dialog closes it instead of retrying.** Dismissing a non-retryable failure dialog with Cancel, X or Esc no longer re-runs the failed command and shows the same error dialog again.
+
 ## 2.0.4
 
 ### Fixed in 2.0.4

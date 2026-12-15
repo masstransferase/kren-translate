@@ -127,7 +127,7 @@ describe('shared transport classification, clock and privacy', () => {
   it('direct Gemini quota names become categories before errors or logs', async () => {
     const { lines } = recording();
     const fetcher = vi.fn(async () => response(429, { error: { details: [{ '@type': 'google.rpc.QuotaFailure',
-      violations: [{ quotaId: 'PrivateAnswerRequestsPerDay', quotaValue: '0' }] }] } })); vi.stubGlobal('fetch', fetcher);
+      violations: [{ quotaId: 'PrivateAnswerRequestsPerDay', quotaValue: '20' }] }] } })); vi.stubGlobal('fetch', fetcher); // Changed 2026-12-14: F14 (I129, decision 1A), a limit of 0 is a model the tier lacks.
     const failure = await invoke('direct', 'gemini', 4).catch(error => error);
     expect(failure).toBeInstanceOf(ProviderError);
     if (!(failure instanceof ProviderError)) throw new Error('Expected a provider failure.');
