@@ -173,7 +173,8 @@ it.each(['recipe', 'Draft', 'Redraft', 'missing-key recipe', 'missing-key Draft'
     await flushV265();
     expect(h.notify).not.toHaveBeenCalled();
     expect(h.view.tutorState.lesson).toBe(kind === 'Redraft' ? old : undefined);
-    const failure = h.panel().query('[data-tutor-action-status] .tutor-failure')!;
+    // Changed 2026-12-15 (I141, owner A): the failure sits beside the button that failed, not in the status region under the page heading.
+    const failure = h.panel().query('[data-tutor-lesson-status] .tutor-failure')!;
     expect(failure?.textContent.startsWith(h.view.tutorState.lessonFailure!)).toBe(true);
     expect(failure.closest('details, [hidden], .hidden')).toBeNull();
     expect(failure.closest('[role="status"]')?.getAttribute('aria-live')).toBe('polite');

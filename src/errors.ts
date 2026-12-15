@@ -31,7 +31,7 @@ export class ProviderError extends Error {
       | 'configureCloudflareModel',
     public readonly retryable = false,
     public readonly status?: number,
-    public readonly reason?: 'structuredOutput' | 'quotaExhausted' | 'overloaded' | 'refused'
+    public readonly reason?: 'structuredOutput' | 'quotaExhausted' | 'modelUnavailable' | 'overloaded' | 'refused'
   ) {
     super(message);
     this.name = 'ProviderError';

@@ -1,6 +1,6 @@
 import { PanelNoticeQueue, showNativePanelNotice } from './panelNotices.js';
 import { type CredentialProvider, missingCredentialMessage, missingCredentialError, missingCredentialsOf, showMissingCredentialNotice, runFeatureRequest, CURRENT_REQUEST_POLICIES, recordedRequestOutcome, presentRequestFailure } from './requestCenter.js';
-import { EnvironmentChecks, availabilityNames, listEnvironmentGeminiModels } from './environmentCheck.js';
+import { EnvironmentChecks, availabilityNames, listEnvironmentGeminiModels, type UpdateFixTarget } from './environmentCheck.js';
 import { postProviderSwitchSettings } from './resultsViewSettings.js';
 import { GoogleChirpSpeech, SpeechCenter, type TutorSpeechFallback } from './speech/speechCenter.js';
 import { EdgeOnlineSpeechAdapter, LocalWindowsSpeechAdapter } from './speech/windowsSpeechAdapters.js';
@@ -11,7 +11,7 @@ import { configureLanguageModelUsage, languageModelUsageToday, LanguageModelUsag
 import { configureProviderExhaustion, ProviderExhaustionState, DEFAULT_PROVIDER_ORDER, clearProviderExhaustionForCredential, resetProviderExhaustion } from './languageModelSwitching.js';
 import { modeEffort } from './tutor/thinkingMode.js';
 import { normalizeModelSetting } from './providers/geminiModels.js';
-import { listGroqModels, listGroqModelsUnfiltered, GROQ_MODELS, routedModel, type GroqRequestLimits } from './providers/openAICompatible.js';
+import { listGroqModels, listGroqModelsUnfiltered, routedModel, type GroqRequestLimits } from './providers/openAICompatible.js';
 import { testCloudflareCredentials } from './providers/cloudflare.js';
 import { GoogleCloudTranslationProvider } from './providers/googleCloudTranslation.js';
 import { MerriamWebsterProvider, type MerriamWebsterReference } from './providers/merriamWebster.js';
@@ -78,6 +78,7 @@ import {
   type KrenResultsViewPanel,
   type KrenPanelCommand,
   type KrenPanelSettingKey,
+  type StoredModelCatalogKey,
   type TutorVoiceDefaultSettingKey
 } from './resultsView.js';
 import type { KrenPanelSettings } from './resultViewHtml.js';
@@ -101,8 +102,6 @@ import {
 import { KoreanDictionaryProvider } from './providers/koreanDictionary.js';
 import {
   DEFAULT_GEMINI_MODEL,
-  DEFAULT_PRO_MODELS,
-  geminiModelCatalog,
   listGeminiImageModels,
   listGeminiLiveModels,
   listGeminiProModels,
@@ -136,7 +135,6 @@ import {
 import { GrammarCodeActions, type GrammarDiagnosticState } from './grammarCodeActions.js';
 import {
   customModelIdentifiers,
-  KNOWN_TUTOR_LIVE_MODEL_IDS,
   migratedTutorLiveCustomModels,
   READ_ALOUD_PROVIDER_DEFAULT,
   READ_ALOUD_EDGE_VOICE_DEFAULT,
@@ -200,6 +198,7 @@ const EDGE_TTS_CONSENT = 'kren.edgeTts.onlineConsent.v1';
  * every value on the way back in, so a stale entry selects the current default instead.
  */
 const TUTOR_CONVERSATION_PREFERENCES = 'kren.tutor.conversationPreferences.v1';
+const MODEL_CATALOGS = 'kren.modelCatalogs.v1';
 const GRAMMAR_CUSTOM_WORDS = 'kren.grammar.customWords.v1';
 const GRAMMAR_IGNORED_LINTS = 'kren.grammar.ignoredLints.v1';
 
@@ -453,6 +452,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     writeTutorPreferences: (preferences) => {
       void context.globalState.update(TUTOR_CONVERSATION_PREFERENCES, preferences);
     },
+    readModelCatalogs: () => context.globalState.get<unknown>(MODEL_CATALOGS),
+    writeModelCatalog: (catalog, models) => context.globalState.update(MODEL_CATALOGS, mergeStoredModelCatalog(context.globalState.get<unknown>(MODEL_CATALOGS), catalog, models)),
     settings: readPanelSettings,
     refreshGeminiImageModels: () => refreshGeminiImageModels(context),
     refreshGeminiModels: () => refreshGeminiProfileModels(context, 'default'),
@@ -1294,25 +1295,39 @@ function missingSecretCredential(secretKey: string): ProviderError {
   return missingCredentialError(slot as CredentialProvider);
 }
 
-async function refreshGeminiImageModels(context: vscode.ExtensionContext) {
+function mergeStoredModelCatalog(
+  existing: unknown,
+  catalog: StoredModelCatalogKey,
+  models: readonly GeminiModelOption[]
+): Record<string, GeminiModelOption[]> {
+  const base = existing && typeof existing === 'object' && !Array.isArray(existing)
+    ? { ...(existing as Record<string, GeminiModelOption[]>) }
+    : {};
+  base[catalog] = models.map(({ id, displayName, liveOnly }) =>
+    liveOnly === true ? { id, displayName, liveOnly: true } : { id, displayName }
+  );
+  return base;
+}
+
+async function refreshGeminiImageModels(context: vscode.ExtensionContext): Promise<GeminiModelOption[] | undefined> {
   const key = await extensionRuntime(context).getSecret(KREN_SECRET_KEYS.geminiPro);
-  if (!key) { await showLookupError(missingCredentialError('gemini', 'pro')); return []; }
+  if (!key) { await showLookupError(missingCredentialError('gemini', 'pro')); return undefined; }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30000);
   try { return await listGeminiImageModels(key, controller.signal, 'setGeminiProKey'); }
-  catch (error) { await showLookupError(error); return []; }
+  catch (error) { await showLookupError(error); return undefined; }
   finally { clearTimeout(timeout); }
 }
 
 async function refreshGeminiProfileModels(
   context: vscode.ExtensionContext,
   profile: GeminiRefreshProfile
-): Promise<GeminiModelOption[]> {
+): Promise<GeminiModelOption[] | undefined> {
   const { secretKey, setKeyCommand, keyHint, label } = geminiRefreshTarget(profile);
 
   const key = await context.secrets.get(secretKey);
   if (!key) await showLookupError(missingSecretCredential(secretKey), undefined, false, true);
-  if (!key) return DEFAULT_PRO_MODELS;
+  if (!key) return undefined;
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
@@ -1336,14 +1351,14 @@ async function refreshGeminiProfileModels(
     } else {
       await showLookupError(error);
     }
-    return DEFAULT_PRO_MODELS;
+    return undefined;
   } finally {
     clearTimeout(timeout);
   }
 }
 
 async function refreshGroqModels(context: vscode.ExtensionContext) {
-  return refreshLanguageModels(context, GROQ_KEY, 'kren.setGroqApiKey', 'Groq', listGroqModels, GROQ_MODELS.map(id => ({ id, displayName: id })));
+  return refreshLanguageModels(context, GROQ_KEY, 'kren.setGroqApiKey', 'Groq', listGroqModels);
 }
 
 async function refreshOpenAIModels(context: vscode.ExtensionContext) {
@@ -1352,8 +1367,7 @@ async function refreshOpenAIModels(context: vscode.ExtensionContext) {
     OPENAI_KEY,
     'kren.setOpenAIApiKey',
     'OpenAI',
-    listOpenAIModels,
-    [{ id: 'gpt-5.4', displayName: 'GPT-5.4' }]
+    listOpenAIModels
   );
 }
 
@@ -1363,8 +1377,7 @@ async function refreshAnthropicModels(context: vscode.ExtensionContext) {
     ANTHROPIC_KEY,
     'kren.setAnthropicApiKey',
     'Anthropic',
-    listAnthropicModels,
-    [{ id: 'claude-sonnet-4-6', displayName: 'Claude Sonnet 4.6' }]
+    listAnthropicModels
   );
 }
 
@@ -1373,12 +1386,11 @@ async function refreshLanguageModels(
   secretKey: string,
   setKeyCommand: string,
   providerName: string,
-  listModels: (key: string, signal: AbortSignal) => Promise<GeminiModelOption[]>,
-  fallback: GeminiModelOption[]
-): Promise<GeminiModelOption[]> {
+  listModels: (key: string, signal: AbortSignal) => Promise<GeminiModelOption[]>
+): Promise<GeminiModelOption[] | undefined> {
   const key = await context.secrets.get(secretKey);
   if (!key) await showLookupError(missingSecretCredential(secretKey));
-  if (!key) return fallback;
+  if (!key) return undefined;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
   try {
@@ -1393,7 +1405,7 @@ async function refreshLanguageModels(
     return models;
   } catch (error) {
     await showLookupError(error);
-    return fallback;
+    return undefined;
   } finally {
     clearTimeout(timeout);
   }
@@ -1598,18 +1610,13 @@ async function migrateBilingualExplanation(
 /** Retrieve only models whose API metadata advertises Gemini bidirectional streaming. */
 async function refreshGeminiLiveProfileModels(
   context: vscode.ExtensionContext
-): Promise<GeminiModelOption[]> {
+): Promise<GeminiModelOption[] | undefined> {
   const protections = geminiModelDiscoveryProtections();
-  const fallback = geminiModelCatalog([], protections).live.map((model) =>
-    (KNOWN_TUTOR_LIVE_MODEL_IDS as readonly string[]).includes(model.id)
-      ? { ...model, liveOnly: true as const }
-      : model
-  );
   const { secretKey, setKeyCommand, keyHint, label } = geminiRefreshTarget(
     readPanelSettings().tutorLiveProfile === 'pro' ? 'alternate' : 'default');
   const key = await context.secrets.get(secretKey);
   if (!key) await showLookupError(missingSecretCredential(secretKey), undefined, false, true);
-  if (!key) return fallback;
+  if (!key) return undefined;
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
@@ -1631,7 +1638,7 @@ async function refreshGeminiLiveProfileModels(
     } else {
       await showLookupError(error);
     }
-    return fallback;
+    return undefined;
   } finally {
     clearTimeout(timeout);
   }
@@ -1798,12 +1805,7 @@ async function executeReadAloudSelection(context: vscode.ExtensionContext): Prom
     stopReadAloud(true);
     return;
   }
-  if (process.platform !== 'win32' || vscode.env.remoteName) {
-    notify('information',
-      'KREN Read Aloud currently requires a local Windows VS Code session.'
-    );
-    return;
-  }
+  if (!readAloudAvailable()) return;
   const editor = vscode.window.activeTextEditor;
   if (!editor) {
     notify('information', 'Open an editor and select text first.');
@@ -1815,6 +1817,22 @@ async function executeReadAloudSelection(context: vscode.ExtensionContext): Prom
     return;
   }
   const rawText = editor.document.getText(selections[0]);
+  await readPassageAloud(context, rawText);
+}
+
+function readAloudAvailable(): boolean {
+  if (process.platform !== 'win32' || vscode.env.remoteName) {
+    notify('information',
+      'KREN Read Aloud currently requires a local Windows VS Code session.'
+    );
+    return false;
+  }
+  return true;
+}
+
+/** Read Aloud for a passage the reader chose: the editor selection, or the clipboard from the clipboard menu (I130). */
+async function readPassageAloud(context: vscode.ExtensionContext, rawText: string): Promise<void> {
+  if (!readAloudAvailable()) return;
   const spokenText = prepareTextForSpeech(rawText);
   if (!spokenText) {
     notify('information',
@@ -1922,7 +1940,7 @@ async function runSmartGrammarPass(
   if (!apiKey || provider === 'cloudflare' && !accountId) {
     const error = missingCredentialError(provider, geminiProfile, provider === 'cloudflare'
       ? [...(!accountId ? ['account ID'] : []), ...(!apiKey ? ['API token'] : [])] : undefined);
-    await showLookupError(error, undefined, true);
+    await showLookupError(error, undefined, true, true, 'grammar');
     return { status: 'failed', reason: `${error.message} Only local findings are shown.`, credentialMissing: true };
   }
   // Credentials come first because an unavailable provider needs no consent yet.
@@ -2093,7 +2111,7 @@ async function checkGrammarRange(
       );
       return undefined;
     }
-    await showLookupError(error, () => executeGrammarCheck(context), true);
+    await showLookupError(error, () => executeGrammarCheck(context), true, true, 'grammar');
     return undefined;
   }
 }
@@ -2403,7 +2421,13 @@ async function executeLookup(
     }
   } catch (error) {
     if (reportAbort(error, operation, abort.reason)) return;
-    await showLookupError(error, () => executeLookup(context, hoverStore, operation), true);
+    await showLookupError(
+      error,
+      () => executeLookup(context, hoverStore, operation),
+      true,
+      true,
+      routingFeatureFor(operation)
+    );
   }
 }
 
@@ -2510,7 +2534,13 @@ async function rerunOperation(
     await resultsView.showResult(result, sourceText, intact, operation);
   } catch (error) {
     if (reportAbort(error, operation, abort.reason)) return;
-    await showLookupError(error, () => rerunOperation(context, hoverStore, operation, sourceText), true);
+    await showLookupError(
+      error,
+      () => rerunOperation(context, hoverStore, operation, sourceText),
+      true,
+      true,
+      routingFeatureFor(operation)
+    );
   }
 }
 
@@ -2589,7 +2619,7 @@ async function executeAddToUserDictionary(context: vscode.ExtensionContext): Pro
       return;
     }
     await resultsView.showUserDictionaryGenerationFailure();
-    await showLookupError(error, () => executeAddToUserDictionary(context), true);
+    await showLookupError(error, () => executeAddToUserDictionary(context), true, true, 'userDictionary');
   }
 }
 
@@ -2845,7 +2875,8 @@ async function executeClipboardLookup(context: vscode.ExtensionContext): Promise
   const pickerItems: Array<
     { label: string; operation: KrenOperation } |
     { label: string; command: string } |
-    { label: string; userDictionaryCapture: true }
+    { label: string; userDictionaryCapture: true } |
+    { label: string; clipboardReadAloud: true }
   > = [
       { label: '$(book) English Dictionary Search', operation: 'englishDictionary' as const },
       { label: '$(symbol-keyword) Synonyms Search', operation: 'synonyms' as const },
@@ -2853,6 +2884,8 @@ async function executeClipboardLookup(context: vscode.ExtensionContext): Promise
       { label: '$(book) Korean Dictionary Search', operation: 'koreanDictionary' as const },
       { label: '$(globe) Translate', operation: 'translate' as const },
       { label: '$(comment-discussion) Explain Meaning or Nuance', operation: 'explain' as const },
+      // I130 (owner, 2026-12-14): Read Aloud for the clipboard, as the selection command reads a selection.
+      { label: '$(unmute) Read Aloud', clipboardReadAloud: true as const },
       {
         // Only offline when Smart Grammar Check is off. With it on the checked text goes to
         // the configured provider, so the label said the opposite of what the action did.
@@ -2882,6 +2915,15 @@ async function executeClipboardLookup(context: vscode.ExtensionContext): Promise
     }
   );
   if (!selected) return;
+  if ('clipboardReadAloud' in selected) {
+    if (!readAloudAvailable()) return;
+    if (!rawText.trim()) {
+      notify('information', 'Copy text first.');
+      return;
+    }
+    await readPassageAloud(context, rawText);
+    return;
+  }
   if ('userDictionaryCapture' in selected) {
     if (!rawText.trim()) {
       notify('information', 'Copy a word or phrase first.');
@@ -2903,7 +2945,7 @@ async function executeClipboardLookup(context: vscode.ExtensionContext): Promise
         );
         return;
       }
-      await showLookupError(error, () => executeClipboardLookup(context), true);
+      await showLookupError(error, () => executeClipboardLookup(context), true, true, 'userDictionary');
     }
     return;
   }
@@ -2993,7 +3035,13 @@ async function executeClipboardLookup(context: vscode.ExtensionContext): Promise
       );
       return;
     }
-    await showLookupError(error, () => executeClipboardLookup(context), true);
+    await showLookupError(
+      error,
+      () => executeClipboardLookup(context),
+      true,
+      true,
+      routingFeatureFor(selectedOperation)
+    );
   }
 }
 
@@ -3600,11 +3648,24 @@ async function deleteAllApiKeys(context: vscode.ExtensionContext): Promise<void>
   );
 }
 
+/**
+ * The feature whose LLM ROUTING a "Configure <provider> Model" button opens (I135). Dictionary
+ * lookups have no routing of their own, so they open Settings at the top.
+ */
+function routingFeatureFor(operation: KrenOperation): UpdateFixTarget | undefined {
+  if (operation === 'translate') return 'translation';
+  if (operation === 'explain') return 'explanation';
+  if (operation === 'grammar') return 'grammar';
+  if (operation === 'rewrite' || operation === 'rewriteMinimal' || operation === 'rewriteFull') return 'rewrite';
+  return undefined;
+}
+
 async function showLookupError(
   error: unknown,
   retry?: () => Promise<void>,
   offerProviderChoice = false,
-  offerOtherGeminiProfile = offerProviderChoice
+  offerOtherGeminiProfile = offerProviderChoice,
+  feature?: UpdateFixTarget
 ): Promise<void> {
   const missing = missingCredentialsOf(error);
   if (missing) { await showMissingCredentialNotice(missing, resultsView, '', offerProviderChoice, offerOtherGeminiProfile); return; }
@@ -3627,13 +3688,14 @@ async function showLookupError(
   if (!isCredentialSetupAction(action)) {
     void Promise.resolve(showKrenErrorMessage(`KREN: ${message}`, ...buttons))
       .then(async (selected) => {
-        if (checkQuota && selected === actionButton) { await resultsView.showCredentials(); return; }
+        if (checkQuota && actionButton && selected === actionButton) { await resultsView.showCredentials(); return; }
         await handleLookupErrorSelection(
           selected,
           retryLabel,
           actionButton,
           action,
-          retry
+          retry,
+          feature
         );
       })
       .catch(() => undefined);
@@ -3649,7 +3711,7 @@ async function showLookupError(
       },
       ...buttons
     );
-  await handleLookupErrorSelection(selected, retryLabel, actionButton, action, retry);
+  await handleLookupErrorSelection(selected, retryLabel, actionButton, action, retry, feature);
 }
 
 async function handleLookupErrorSelection(
@@ -3657,14 +3719,16 @@ async function handleLookupErrorSelection(
   retryLabel: string | undefined,
   actionButton: string | undefined,
   action: ProviderError['action'],
-  retry: (() => Promise<void>) | undefined
+  retry: (() => Promise<void>) | undefined,
+  feature?: UpdateFixTarget
 ): Promise<void> {
-  if (selected === retryLabel && retry) {
+  if (!selected) return;
+  if (retryLabel && selected === retryLabel && retry) {
     await retry();
     return;
   }
-  if (selected !== actionButton || !action) return;
-  await runProviderErrorAction(action);
+  if (!actionButton || selected !== actionButton || !action) return;
+  await runProviderErrorAction(action, feature);
 }
 
 function isCredentialSetupAction(
@@ -3702,7 +3766,8 @@ function credentialLabel(key: string): string {
 }
 
 async function runProviderErrorAction(
-  action: NonNullable<ProviderError['action']>
+  action: NonNullable<ProviderError['action']>,
+  feature?: UpdateFixTarget
 ): Promise<void> {
   if (action === 'setGeminiKey') await vscode.commands.executeCommand('kren.setGeminiApiKey');
   if (action === 'setGeminiProKey') {
@@ -3728,14 +3793,15 @@ async function runProviderErrorAction(
   if (action === 'setDictionaryKey') {
     await vscode.commands.executeCommand('kren.setKoreanDictionaryApiKey');
   }
-  if (action === 'configureGeminiModel') {
-    await resultsView.showSettings();
-  }
-  if (action === 'configureGeminiProModel') {
-    await resultsView.showSettings();
-  }
-  if (action === 'configureOpenAIModel' || action === 'configureAnthropicModel' || action === 'configureGroqModel' || action === 'configureCloudflareModel') {
-    await resultsView.showSettings();
+  if (
+    action === 'configureGeminiModel' ||
+    action === 'configureGeminiProModel' ||
+    action === 'configureOpenAIModel' ||
+    action === 'configureAnthropicModel' ||
+    action === 'configureGroqModel' ||
+    action === 'configureCloudflareModel'
+  ) {
+    await resultsView.showSettings(feature);
   }
 }
 

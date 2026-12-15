@@ -265,7 +265,8 @@ describe('D22 A selection guidance and reader reachability', () => {
     const scripts = load(html), script = scripts('script').toArray().map(node => scripts(node).html() ?? '').join('\n');
     const start = script.indexOf('function linkCredentialReasons('), end = script.indexOf('\n    }', start) + 6;
     const patch = runInNewContext(`${script.slice(start, end)}; linkCredentialReasons`, {
-      document: { querySelectorAll: () => [{ textContent: reason.text(), querySelector: (selector: string) => reason.find(selector).get(0),
+      // Changed 2026-12-15 (I141V): the function also asks each reason for inner reasons, which this sentence has none of.
+      document: { querySelectorAll: () => [{ textContent: reason.text(), querySelector: (selector: string) => reason.find(selector).get(0), querySelectorAll: () => [],
         append: (_space: string, link: any) => reason.append(`<a href="${link.href}" data-command="${link.dataset.command}">${link.textContent}</a>`) }],
         createElement: () => ({ dataset: {} }) }
     });

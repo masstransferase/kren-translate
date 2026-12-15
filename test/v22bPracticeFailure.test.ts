@@ -47,7 +47,8 @@ it('shows the calm sentence and a collapsed Show reasons control holding the rea
   expect(view.tutorState.exerciseFailure).not.toContain(reasons);
 
   const $ = pageFor(view);
-  const block = $('[data-tutor-action-status] [data-tutor-practice-failure]');
+  // Changed 2026-12-15 (I141, owner A): the failure sits beside the button that failed, not in the status region under the page heading.
+  const block = $('[data-tutor-practice-status] [data-tutor-practice-failure]');
   expect(block).toHaveLength(1);
   expect(block.hasClass('tutor-failure')).toBe(true);
   expect(block.children('p').first().text()).toBe(CALM);
@@ -63,7 +64,7 @@ it('shows the calm sentence and a collapsed Show reasons control holding the rea
   expect(details.children('summary').closest('[hidden]')).toHaveLength(0);
   expect(details.children('p').text()).toBe(reasons);
   // The reasons are not shown as the whole message anywhere outside the collapsed control.
-  expect($('[data-tutor-action-status]').clone().find('details').remove().end().text()).not.toContain(reasons);
+  expect($('[data-tutor-practice-status]').clone().find('details').remove().end().text()).not.toContain(reasons);
 });
 
 it('keeps a provider failure as the whole message with no Show reasons control', async () => {
@@ -73,9 +74,10 @@ it('keeps a provider failure as the whole message with no Show reasons control',
   expect(view.tutorState.exerciseFailure).toBe('The practice request failed. Try again.');
   expect(view.tutorState.exerciseFailureReasons).toBeUndefined();
   const $ = pageFor(view);
-  expect($('[data-tutor-action-status] .tutor-failure').text()).toBe('The practice request failed. Try again.');
+  expect($('[data-tutor-practice-status] .tutor-failure').text()).toBe('The practice request failed. Try again.');
+  expect($('[data-tutor-action-status] .tutor-failure')).toHaveLength(0);
   expect($('[data-tutor-practice-failure], [data-tutor-practice-failure-reasons]')).toHaveLength(0);
-  expect($('[data-tutor-action-status] summary:contains("Show reasons")')).toHaveLength(0);
+  expect($('[data-tutor-practice-status] summary:contains("Show reasons")')).toHaveLength(0);
 });
 
 it('clears the reasons when the next practice request starts', async () => {

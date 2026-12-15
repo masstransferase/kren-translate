@@ -205,8 +205,9 @@ it('1.7 retains the lesson and owned practice after a switched-provider Redraft 
       expect(page('[data-command="generateTutorLesson"]').text()).toMatch(/redraft/iu);
       const popup = popupReader(view.testNotices.snapshot());
       expect(popup.elements.find(element => element.attributes.get('role') === 'alertdialog')).toBeUndefined();
-      expect(page('[data-tutor-action-status] .tutor-failure').text()).toMatch(invalid ? /examples/iu : /unavailable after switch/iu);
-      expect(page('[data-tutor-action-status]').parents('details, [hidden], .hidden')).toHaveLength(0);
+      // Changed 2026-12-15 (I141, owner A): the failure sits beside the button that failed, not in the status region under the page heading.
+      expect(page('[data-tutor-lesson-status] .tutor-failure').text()).toMatch(invalid ? /examples/iu : /unavailable after switch/iu);
+      expect(page('[data-tutor-lesson-status]').parents('details, [hidden], .hidden')).toHaveLength(0);
       const reader = mountedPanel(page.html(), () => {});
       const redraft = reader.query('[data-command="generateTutorLesson"]')!;
       expect(redraft.disabled).toBe(false);

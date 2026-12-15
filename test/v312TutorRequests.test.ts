@@ -9,6 +9,8 @@ import { v312Cases } from './support/v312TutorRequests.js';
 
 /*
  * Recorded before the move on 2026-10-25 (V312, F7 run 4). Expected values must remain unchanged.
+ * One sanctioned edit, 2026-12-14 (I134): the 9 ids of the retired @cf/meta/llama-3.1-8b-instruct
+ * became @cf/meta/llama-3.3-70b-instruct-fp8-fast. Nothing else changed.
  * A missing expected file is written once from the current tree and that run fails, so a deleted
  * file can never pass silently.
  */

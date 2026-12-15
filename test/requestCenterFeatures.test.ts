@@ -43,8 +43,8 @@ describe('V257 actual feature routes', () => {
   it.each(['quota identifier', 'daily quota identifier', 'missing-text finish reason', 'malformed-text finish reason'] as const)(
     'unknown %s cannot enter an error, log line or reader message', async kind => {
       const quota = kind.includes('quota identifier');
-      const body = quota ? { error: { details: [{ '@type': 'google.rpc.QuotaFailure',
-        violations: [{ quotaId: kind === 'daily quota identifier' ? 'PrivateAnswerRequestsPerDay' : 'private-input-marker', quotaValue: '0' }] }] } }
+      const body = quota ? { error: { message: 'You exceeded your current quota, please check your plan and billing details.', details: [{ '@type': 'google.rpc.QuotaFailure',
+        violations: [{ quotaId: kind === 'daily quota identifier' ? 'PrivateAnswerRequestsPerDay' : 'private-input-marker', quotaValue: '20' }] }] } } // Changed 2026-12-14: F14 (I129, decision 1A), a limit of 0 is a model the tier lacks.
         : { candidates: [{ finishReason: 'private-answer-marker', content: { parts: kind === 'malformed-text finish reason' ? [{ text: '{' }] : [] } }] };
       const fetcher = vi.fn(async () => new Response(JSON.stringify(body), { status: quota ? 429 : 200 }));
       vi.stubGlobal('fetch', fetcher);

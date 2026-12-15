@@ -39,7 +39,8 @@ const exhaustedDailyQuota = {
         quotaMetric: 'generativelanguage.googleapis.com/generate_content_free_tier_requests',
         quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier',
         quotaDimensions: { location: 'global', model: 'gemini-3.8-flash' },
-        quotaValue: '0'
+        // Changed 2026-12-14: F14 (I129, owner decision 1A), a positive limit keeps this a used-up daily quota.
+        quotaValue: '20'
       }]
     }, {
       '@type': 'type.googleapis.com/google.rpc.RetryInfo',
@@ -88,7 +89,8 @@ afterEach(() => {
 
 describe('Gemini 429 classification', () => {
   it.each([
-    ['PrivateAnswerRequestsPerDay', '0', 'perDay', 'quotaExhausted', false],
+    // Changed 2026-12-14: F14 (I129, owner decision 1A), a limit of 0 is a model the key tier lacks.
+    ['PrivateAnswerRequestsPerDay', '0', 'perDay', 'modelUnavailable', false],
     ['PrivateAnswerRequestsPerDay', '10', 'perDay', 'quotaExhausted', false],
     ['GenerateRequestsPerMinutePerProjectPerModel-FreeTier', '15', 'perMinute', 'rateLimit', true],
     ['PrivateAnswerTokensPerHour', '10', 'perHour', 'unknown', true],

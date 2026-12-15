@@ -88,7 +88,8 @@ export function smartGrammarFailureReason(provider: UserDictionaryProvider, erro
   const http = status === undefined ? '' : ` (${status})`;
   const cause = failure?.reason === 'structuredOutput' || error instanceof SyntaxError
     ? `received unreadable output from ${name}`
-    : failure?.reason === 'quotaExhausted' ? `reached the daily or monthly quota for ${name}${http}`
+    : failure?.reason === 'modelUnavailable' ? `found the selected ${name} model is not available on this key${http}`
+      : failure?.reason === 'quotaExhausted' ? `reached the daily or monthly quota for ${name}${http}`
       : failure?.reason === 'overloaded' || provider === 'gemini' && status === 503 ? `found ${name} temporarily overloaded${http}`
         : status === 401 || status === 403 ? `could not authenticate with ${name}${http}`
           : status === 429 ? `reached a usage limit for ${name}${http}`

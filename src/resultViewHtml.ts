@@ -2,7 +2,7 @@ import { missingCredentialDetails, missingCredentialMessage, missingCredentialSe
 import { CREDENTIAL_HELP, type CredentialHelpId } from './credentialHelp.js';
 import type { EnvironmentItem, UpdateFixTarget } from './environmentCheck.js';
 import { panelNoticeScript, panelPopupCardClass, panelScriptErrorScript, type PanelNotice } from './panelNotices.js';
-import { GROQ_RETIRED_MODELS } from './tutor/models.js';
+import { RETIRED_MODELS } from './tutor/models.js';
 import { READ_ALOUD_CHIRP_VOICES, normalizedReadAloudChirpVoice } from './readAloudChirp.js';
 import type { LanguageModelUsage } from './languageModelUsage.js';
 import { GLOBAL_ROUTING_DEFAULTS } from './panelSettings.js';
@@ -273,6 +273,7 @@ export interface ResultViewHtmlOptions {
   busyCancelId?: number;
   panelNotices?: PanelNotice[];
   focusSettingsSection?: string;
+  updateFixTarget?: UpdateFixTarget;
   focusTutorTargetId?: string;
   tutorAnnouncement?: string;
   tutorResetDisclosures?: boolean;
@@ -1276,7 +1277,7 @@ export function renderKrenResultViewHtml(options: ResultViewHtmlOptions): string
     @media (max-width: 360px) { .tutor-map-level { grid-template-columns: minmax(0, 1fr); gap: 5px; } }
   </style>
 </head>
-<body data-active-screen="${escapeHtml(options.activeScreen ?? 'result')}"${busyNotice ? ' data-busy' : ''}${options.focusSettingsSection ? ` data-focus-section="${escapeHtml(options.focusSettingsSection)}"` : ''}${options.focusTutorTargetId ? ` data-focus-tutor-target="${escapeHtml(options.focusTutorTargetId)}"` : ''}${options.focusTutorResult ? ` data-focus-tutor-result="${escapeHtml(options.focusTutorResult)}"` : ''}${options.focusTutorConversation ? ' data-focus-tutor-conversation="true"' : ''}${options.tutorResetDisclosures ? ' data-tutor-reset-disclosures="true"' : ''}${options.tutorAnnouncement ? ` data-tutor-announcement="${escapeHtml(options.tutorAnnouncement)}"` : ''}>
+<body data-active-screen="${escapeHtml(options.activeScreen ?? 'result')}"${busyNotice ? ' data-busy' : ''}${options.focusSettingsSection ? ` data-focus-section="${escapeHtml(options.focusSettingsSection)}"` : ''}${options.updateFixTarget ? ` data-focus-update-target="${escapeHtml(options.updateFixTarget)}"` : ''}${options.focusTutorTargetId ? ` data-focus-tutor-target="${escapeHtml(options.focusTutorTargetId)}"` : ''}${options.focusTutorResult ? ` data-focus-tutor-result="${escapeHtml(options.focusTutorResult)}"` : ''}${options.focusTutorConversation ? ' data-focus-tutor-conversation="true"' : ''}${options.tutorResetDisclosures ? ' data-tutor-reset-disclosures="true"' : ''}${options.tutorAnnouncement ? ` data-tutor-announcement="${escapeHtml(options.tutorAnnouncement)}"` : ''}>
   ${busyNotice ? `<div class="busy-overlay" role="alert" aria-live="assertive"><div class="${panelPopupCardClass(busyNotice)}"><span class="busy-spinner" aria-hidden="true"></span><span class="popup-message">${escapeHtml(busyNotice)}</span>${busyCancel ? `<button type="button" class="secondary" data-command="${escapeHtml(busyCancel.command)}"${busyCancel.attribute}>${escapeHtml(busyCancel.label ?? 'Cancel')}</button>` : ''}</div></div>` : ''}
   <main class="shell">
     <section id="result-screen" class="result-screen${options.activeScreen === 'settings' || options.activeScreen === 'credentials' || options.activeScreen === 'manual' || options.activeScreen === 'userDictionary' || options.activeScreen === 'tutor' || options.activeScreen === 'updates' ? ' hidden' : ''}">${body}</section>
@@ -1503,7 +1504,7 @@ export function renderKrenResultViewHtml(options: ResultViewHtmlOptions): string
     const focusTutorConversationSetup = document.querySelector(
       '[data-tutor-conversation-setup][data-focus-after-render="true"]'
     );
-    const updateTarget = restored.updateFixTarget;
+    const updateTarget = document.body.getAttribute('data-focus-update-target') || restored.updateFixTarget;
     if (typeof updateTarget === 'string' && activeScreen === (updateTarget === 'tutor' || updateTarget === 'tutorVoice' ? 'tutor' : 'settings') &&
         focusUpdateDestination(document, updateTarget)) {
       savePanelState({ updateFixTarget: undefined });
@@ -3932,8 +3933,13 @@ export function renderKrenResultViewHtml(options: ResultViewHtmlOptions): string
       syncTutorConversationAdvancedSummary();
     }
     function linkCredentialReasons() {
-      document.querySelectorAll('.tutor-failure, .tutor-picture-paused, .tutor-action-status, .tutor-drawer-result p, [role="status"]').forEach(reason => {
-        if (!reason.textContent?.includes('KREN menu, Credentials') || reason.querySelector('[data-command="showCredentials"]')) return;
+      const reasons = '.tutor-failure, .tutor-picture-paused, .tutor-action-status, .tutor-drawer-result p, [role="status"]';
+      const names = (element) => element.textContent?.includes('KREN menu, Credentials');
+      document.querySelectorAll(reasons).forEach(reason => {
+        if (!names(reason) || reason.querySelector('[data-command="showCredentials"]')) return;
+        // The innermost sentence takes the link: a live region wrapping a failure sentence would
+        // otherwise add a second one (I141V, 2026-12-15).
+        if (Array.from(reason.querySelectorAll(reasons)).some(names)) return;
         const link = document.createElement('a');
         link.href = '#'; link.dataset.command = 'showCredentials'; link.textContent = 'Open Credentials';
         reason.append(' ', link);
@@ -5259,9 +5265,11 @@ function renderTutor(
       <h2 id="tutor-lesson-heading">LESSON</h2>
       <p class="tutor-lesson-introduction">Draft a short lesson on the targets you selected, with worked examples and practice.</p>
       ${tutorFoldable('lesson', 'LESSON SETTING', lessonSummary, lessonFields)}
-      ${state.lesson ? '' : '<p class="tutor-lesson-instruction">Check your lesson settings, then draft the lesson.</p>'}
+      ${state.lesson || state.lessonFailure ? '' : '<p class="tutor-lesson-instruction">Check your lesson settings, then draft the lesson.</p>'}
+      ${actions.lessonStatus}
       ${actions.buttons}
-      ${renderTutorLessonOutput(state, actions.exerciseAction)}
+      ${state.lesson ? '' : actions.practiceStatus}
+      ${renderTutorLessonOutput(state, actions.exerciseAction, actions.practiceStatus)}
     </section>
     ${renderTutorExercises(
       state,
@@ -5573,7 +5581,7 @@ function renderTutorMasterReset(state: TutorViewState): string {
 
 function renderTutorActions(
   state: TutorViewState
-): { buttons: string; statusRegion: string; exerciseAction: string } {
+): { buttons: string; statusRegion: string; exerciseAction: string; lessonStatus: string; practiceStatus: string } {
   const readiness = tutorSelectionReadiness(state);
   const primary = state.selection.some((target) => target.role === 'primary');
   const unavailableReason = state.settings.questionOnly
@@ -5639,19 +5647,25 @@ function renderTutorActions(
     state.exerciseBusy
       ? '<p id="tutor-action-exercise-busy" class="tutor-action-status">Preparing practice.</p>'
       : '',
-    // The reasons sit in a native details element, collapsed, so keyboard and screen readers need no script.
-    state.lessonFailure && state.lessonFailureReasons
-      ? `<div class="tutor-failure" data-tutor-lesson-failure><p>${escapeHtml(state.lessonFailure)}</p><details data-tutor-lesson-failure-reasons><summary>Show reasons</summary><p>${escapeHtml(state.lessonFailureReasons)}</p></details></div>`
-      : state.lessonFailure ? `<p class="tutor-failure">${escapeHtml(state.lessonFailure)}</p>` : '',
-    state.exerciseFailure && state.exerciseFailureReasons
-      ? `<div class="tutor-failure" data-tutor-practice-failure><p>${escapeHtml(state.exerciseFailure)}</p><details data-tutor-practice-failure-reasons><summary>Show reasons</summary><p>${escapeHtml(state.exerciseFailureReasons)}</p></details></div>`
-      : state.exerciseFailure ? `<p class="tutor-failure">${escapeHtml(state.exerciseFailure)}</p>` : ''
   ].join('');
+  // Changed 2026-12-15 (I141, owner A): a failed Draft or Practice used to name its cause only in the
+  // status region under the page heading, off screen while the reader is at LESSON, so the panel
+  // seemed to say nothing. Each failure now sits beside the button that failed, in its own live
+  // region. The reasons sit in a native details element, collapsed, so keyboard and screen readers
+  // need no script.
+  const lessonFailure = state.lessonFailure && state.lessonFailureReasons
+    ? `<div class="tutor-failure" data-tutor-lesson-failure><p>${escapeHtml(state.lessonFailure)}</p><details data-tutor-lesson-failure-reasons><summary>Show reasons</summary><p>${escapeHtml(state.lessonFailureReasons)}</p></details></div>`
+    : state.lessonFailure ? `<p class="tutor-failure">${escapeHtml(state.lessonFailure)}</p>` : '';
+  const practiceFailure = state.exerciseFailure && state.exerciseFailureReasons
+    ? `<div class="tutor-failure" data-tutor-practice-failure><p>${escapeHtml(state.exerciseFailure)}</p><details data-tutor-practice-failure-reasons><summary>Show reasons</summary><p>${escapeHtml(state.exerciseFailureReasons)}</p></details></div>`
+    : state.exerciseFailure ? `<p class="tutor-failure">${escapeHtml(state.exerciseFailure)}</p>` : '';
   return {
     // Changed 2026-09-30: drafting actions follow Lesson settings; practice precedes Common errors.
     buttons: `<div class="settings-buttons tutor-heading-actions" data-tutor-heading-actions aria-label="Tutor actions">${lessonActions}${resetAction}${renderTutorSettingsBridges()}</div>`,
     exerciseAction: `${exerciseAction}${resultsAction}`,
-    statusRegion: `<section class="tutor-action-status-region" data-tutor-action-status aria-labelledby="tutor-page-heading" role="status" aria-live="polite">${messages}</section>`
+    statusRegion: `<section class="tutor-action-status-region" data-tutor-action-status aria-labelledby="tutor-page-heading" role="status" aria-live="polite">${messages}</section>`,
+    lessonStatus: lessonFailure ? `<div class="tutor-failure-region" data-tutor-lesson-status role="status" aria-live="polite">${lessonFailure}</div>` : '',
+    practiceStatus: practiceFailure ? `<div class="tutor-failure-region" data-tutor-practice-status role="status" aria-live="polite">${practiceFailure}</div>` : ''
   };
 }
 
@@ -5949,7 +5963,7 @@ function tutorTaughtTargetLabel(target: ResolvedTrainingTarget): string {
   return `${label} <span class="tutor-chosen-under">chosen for you under ${escapeHtml(parent)}</span>`;
 }
 
-function renderTutorLessonOutput(state: TutorViewState, practiceAction = ''): string {
+function renderTutorLessonOutput(state: TutorViewState, practiceAction = '', practiceStatus = ''): string {
   if (!state.lesson) return state.lessonBusy
     ? '<article class="tutor-lesson" aria-live="polite"><p>Drafting this lesson.</p></article>'
     : '';
@@ -6023,7 +6037,7 @@ function renderTutorLessonOutput(state: TutorViewState, practiceAction = ''): st
     detailsAttributes: 'data-tutor-lesson-explanation data-persist-id="tutor-lesson-explanation"',
     open: false
   });
-  return `<article class="tutor-lesson" data-tutor-result="lesson" aria-label="Drafted lesson">${stale}${subjectLine}${explanation}<h3>EXAMPLES</h3>${pattern}${examples}${practiceAction ? `<div class="tutor-lesson-practice-action" data-tutor-lesson-practice-action>${practiceAction}</div>` : ''}${commonErrors}${practice}</article>`;
+  return `<article class="tutor-lesson" data-tutor-result="lesson" aria-label="Drafted lesson">${stale}${subjectLine}${explanation}<h3>EXAMPLES</h3>${pattern}${examples}${practiceAction ? `<div class="tutor-lesson-practice-action" data-tutor-lesson-practice-action>${practiceAction}</div>` : ''}${practiceStatus}${commonErrors}${practice}</article>`;
 }
 
 function renderTutorPracticeResults(state: TutorViewState, results: NonNullable<ReturnType<typeof tutorPracticeResults>>): string {
@@ -7884,9 +7898,11 @@ function modelSetting(
     'refreshAnthropicModels' | 'refreshGroqModels',
   knownLiveModels: readonly GeminiModelOption[] = []
 ): string {
-  if (provider === 'groq') {
-    value = GROQ_RETIRED_MODELS[value.trim()] ?? value;
-    customModels = customModels.filter((model) => !GROQ_RETIRED_MODELS[model]);
+  // I134 (2026-12-14): Groq's and Cloudflare's retired models alike, from core's one table.
+  const retired = provider === 'groq' || provider === 'cloudflare' ? RETIRED_MODELS[provider] : undefined;
+  if (retired) {
+    value = retired[value.trim()] ?? value;
+    customModels = customModels.filter((model) => !Object.hasOwn(retired, model.trim()));
   }
   const refresh = refreshCommand
     ? modelIconButton(refreshCommand, '', 'Refresh models', 'refresh')

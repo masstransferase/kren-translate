@@ -1,5 +1,5 @@
 import { credentialHelpFor } from './credentialHelp.js';
-import { systemUpdatesAvailable, type EnvironmentChecks } from './environmentCheck.js';
+import { systemUpdatesAvailable, type EnvironmentChecks, type UpdateFixTarget } from './environmentCheck.js';
 import { PanelNoticeQueue, showNativePanelNotice, type PanelNoticeKind, type PanelNoticeOptions } from './panelNotices.js';
 import { GROQ_RETIRED_MODELS } from './tutor/models.js';
 import { GROQ_MODELS } from './providers/openAICompatible.js';
@@ -323,6 +323,8 @@ export type TutorVoiceDefaultSettingKey =
   | 'tutor.liveFemaleVoice'
   | 'tutor.liveMaleVoice';
 
+export type StoredModelCatalogKey = 'gemini' | 'geminiLive' | 'openai' | 'groq' | 'anthropic' | 'geminiImage';
+
 interface ResultsViewActions {
   notify(kind: 'information' | 'warning' | 'error', message: string): void;
   copy(): Promise<void>;
@@ -401,14 +403,16 @@ interface ResultsViewActions {
    */
   readTutorPreferences?(): unknown;
   writeTutorPreferences?(preferences: TutorConversationPreferences): void;
+  readModelCatalogs?(): unknown;
+  writeModelCatalog?(catalog: StoredModelCatalogKey, models: GeminiModelOption[]): Thenable<void> | void;
   settings(): KrenPanelSettings;
-  refreshGeminiImageModels?(): Promise<GeminiModelOption[]>;
-  refreshGeminiModels(): Promise<GeminiModelOption[]>;
-  refreshGeminiLiveModels(): Promise<GeminiModelOption[]>;
-  refreshProModels(): Promise<GeminiModelOption[]>;
-  refreshGroqModels?(): Promise<GeminiModelOption[]>;
-  refreshOpenAIModels(): Promise<GeminiModelOption[]>;
-  refreshAnthropicModels(): Promise<GeminiModelOption[]>;
+  refreshGeminiImageModels?(): Promise<GeminiModelOption[] | undefined>;
+  refreshGeminiModels(): Promise<GeminiModelOption[] | undefined>;
+  refreshGeminiLiveModels(): Promise<GeminiModelOption[] | undefined>;
+  refreshProModels(): Promise<GeminiModelOption[] | undefined>;
+  refreshGroqModels?(): Promise<GeminiModelOption[] | undefined>;
+  refreshOpenAIModels(): Promise<GeminiModelOption[] | undefined>;
+  refreshAnthropicModels(): Promise<GeminiModelOption[] | undefined>;
   refreshReadAloudVoices(): Promise<void>;
 }
 
@@ -661,6 +665,7 @@ export class KrenResultsViewProvider implements vscode.WebviewViewProvider, vsco
   // Carried by the gear's render and cleared by the reader's next message, so Settings
   // opens at Rewrite once without dragging later edits back to that section.
   private pendingSettingsFocus: string | undefined;
+  private pendingUpdateFixTarget: UpdateFixTarget | undefined;
   // A target click replaces the whole webview document. These two values let that one
   // replacement put keyboard focus back on the acted-on row and announce its new role.
   pendingTutorTargetFocus: string | undefined;
@@ -702,6 +707,7 @@ export class KrenResultsViewProvider implements vscode.WebviewViewProvider, vsco
       generate: actions.generateTutor.bind(actions), log: actions.log.bind(actions) }).then(unwrapRequestOutcome);
     this.actions = new Proxy(actions, { get: (target, key) => key === 'generateTutor' ? generate : Reflect.get(target, key) });
     this.applyStoredTutorPreferences();
+    this.applyStoredModelCatalogs();
     this.syncTutorRoutingSettings();
   }
 
@@ -769,6 +775,24 @@ export class KrenResultsViewProvider implements vscode.WebviewViewProvider, vsco
     this.actions.writeTutorPreferences?.(
       tutorConversationPreferencesOf(this.tutorState.conversation)
     );
+  }
+
+  private applyStoredModelCatalogs(): void {
+    const raw = this.actions.readModelCatalogs?.();
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+    const catalogs = raw as Record<string, unknown>;
+    const gemini = validStoredModelCatalog(catalogs.gemini);
+    if (gemini) this.proModels = gemini;
+    const geminiLive = validStoredModelCatalog(catalogs.geminiLive);
+    if (geminiLive) this.liveModels = geminiLive;
+    const openai = validStoredModelCatalog(catalogs.openai);
+    if (openai) this.openAIModels = openai;
+    const groq = validStoredModelCatalog(catalogs.groq);
+    if (groq) this.groqModels = groq;
+    const anthropic = validStoredModelCatalog(catalogs.anthropic);
+    if (anthropic) this.anthropicModels = anthropic;
+    const geminiImage = validStoredModelCatalog(catalogs.geminiImage);
+    if (geminiImage) this.imageModels = geminiImage;
   }
 
   public resolveWebviewView(view: vscode.WebviewView): void {
@@ -1172,11 +1196,14 @@ export class KrenResultsViewProvider implements vscode.WebviewViewProvider, vsco
     await this.reveal();
   }
 
-  public async showSettings(): Promise<void> {
-    this.setActiveScreen('settings');
+  public async showSettings(target?: UpdateFixTarget): Promise<void> {
+    this.setActiveScreen(target === 'tutor' || target === 'tutorVoice' ? 'tutor' : 'settings');
+    this.pendingSettingsFocus = undefined;
+    this.pendingUpdateFixTarget = target;
+    if (target === 'rewrite') this.activeRewriteSettingsGroup = 'routing';
     this.render();
     await this.reveal();
-    this.refreshReadAloudVoicesInBackground();
+    if (!target) this.refreshReadAloudVoicesInBackground();
   }
 
   public async showTutor(): Promise<void> {
@@ -1608,6 +1635,7 @@ export class KrenResultsViewProvider implements vscode.WebviewViewProvider, vsco
       ...(this.busyNotice() ? { busyNotice: this.busyNotice() } : {}),
       busyCancelId: this.busyOperations.at(-1)?.cancel ? this.busyOperations.at(-1)?.id : undefined,
       ...(this.pendingSettingsFocus ? { focusSettingsSection: this.pendingSettingsFocus } : {}),
+      ...(this.pendingUpdateFixTarget ? { updateFixTarget: this.pendingUpdateFixTarget } : {}),
       ...(this.pendingTutorTargetFocus
         ? { focusTutorTargetId: this.pendingTutorTargetFocus }
         : {}),
@@ -1679,6 +1707,7 @@ export class KrenResultsViewProvider implements vscode.WebviewViewProvider, vsco
     this.pendingTutorResetAllDisclosures = false;
     this.pendingTutorResultFocus = undefined;
     this.pendingTutorConversationFocus = false;
+    this.pendingUpdateFixTarget = undefined;
   }
 
   private syncTutorRoutingSettings(): void {
@@ -1951,6 +1980,7 @@ export class KrenResultsViewProvider implements vscode.WebviewViewProvider, vsco
     }
     if (message.command === 'showSettings') {
       this.settingsBaseline = undefined;
+      this.pendingUpdateFixTarget = undefined;
       this.setActiveScreen('settings');
       this.render();
       this.refreshReadAloudVoicesInBackground();
@@ -2842,8 +2872,9 @@ export class KrenResultsViewProvider implements vscode.WebviewViewProvider, vsco
     if (message.command === 'refreshGeminiImageModels') {
       const generation = ++this.imageModelRefresh;
       void this.actions.refreshGeminiImageModels?.().then((models) => {
-        if (generation !== this.imageModelRefresh) return;
+        if (generation !== this.imageModelRefresh || !models) return;
         this.imageModels = models;
+        void this.actions.writeModelCatalog?.('geminiImage', models);
         this.postModelCatalog('geminiImage', models);
       }).catch(() => this.actions.log('[settings background refresh failed] Gemini image models.'));
     }
@@ -2949,8 +2980,9 @@ export class KrenResultsViewProvider implements vscode.WebviewViewProvider, vsco
     const generation = ++this.proModelRefresh;
     void this.actions.refreshGeminiModels()
       .then((models) => {
-        if (generation !== this.proModelRefresh) return;
+        if (generation !== this.proModelRefresh || !models) return;
         this.proModels = models;
+        void this.actions.writeModelCatalog?.('gemini', models);
         this.postModelCatalog('gemini', models);
       })
       .catch(() => {
@@ -2963,8 +2995,9 @@ export class KrenResultsViewProvider implements vscode.WebviewViewProvider, vsco
     const generation = ++this.liveModelRefresh;
     void this.actions.refreshGeminiLiveModels()
       .then((models) => {
-        if (generation !== this.liveModelRefresh) return;
+        if (generation !== this.liveModelRefresh || !models) return;
         this.liveModels = models;
+        void this.actions.writeModelCatalog?.('geminiLive', models);
         this.postModelCatalog('geminiLive', [
           ...KNOWN_TUTOR_LIVE_MODEL_IDS.map(id => ({ id, displayName: id })),
           ...models.filter(model => !KNOWN_TUTOR_LIVE_MODEL_IDS.some(id => id === model.id))
@@ -2979,8 +3012,9 @@ export class KrenResultsViewProvider implements vscode.WebviewViewProvider, vsco
     const generation = ++this.proModelRefresh;
     void this.actions.refreshProModels()
       .then((models) => {
-        if (generation !== this.proModelRefresh) return;
+        if (generation !== this.proModelRefresh || !models) return;
         this.proModels = models;
+        void this.actions.writeModelCatalog?.('gemini', models);
         this.postModelCatalog('gemini', models);
       })
       .catch(() => {
@@ -2992,8 +3026,9 @@ export class KrenResultsViewProvider implements vscode.WebviewViewProvider, vsco
     const generation = ++this.openAIModelRefresh;
     void this.actions.refreshOpenAIModels()
       .then((models) => {
-        if (generation !== this.openAIModelRefresh) return;
+        if (generation !== this.openAIModelRefresh || !models) return;
         this.openAIModels = models;
+        void this.actions.writeModelCatalog?.('openai', models);
         this.postModelCatalog('openai', models);
       })
       .catch(() => {
@@ -3005,8 +3040,9 @@ export class KrenResultsViewProvider implements vscode.WebviewViewProvider, vsco
     const generation = ++this.groqModelRefresh;
     void this.actions.refreshGroqModels?.()
       .then((models) => {
-        if (generation !== this.groqModelRefresh) return;
+        if (generation !== this.groqModelRefresh || !models) return;
         this.groqModels = models;
+        void this.actions.writeModelCatalog?.('groq', models);
         this.postModelCatalog('groq', models);
       })
       .catch(() => {
@@ -3018,8 +3054,9 @@ export class KrenResultsViewProvider implements vscode.WebviewViewProvider, vsco
     const generation = ++this.anthropicModelRefresh;
     void this.actions.refreshAnthropicModels()
       .then((models) => {
-        if (generation !== this.anthropicModelRefresh) return;
+        if (generation !== this.anthropicModelRefresh || !models) return;
         this.anthropicModels = models;
+        void this.actions.writeModelCatalog?.('anthropic', models);
         this.postModelCatalog('anthropic', models);
       })
       .catch(() => {
@@ -3050,6 +3087,25 @@ function normalizeUserDictionaryCaptureResult(
     draft: value,
     fallbackUsed: false
   };
+}
+
+function validStoredModelCatalog(value: unknown): GeminiModelOption[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const valid: GeminiModelOption[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const record = entry as Record<string, unknown>;
+    if (typeof record.id !== 'string' || !record.id.trim() ||
+        typeof record.displayName !== 'string' || !record.displayName.trim()) {
+      continue;
+    }
+    valid.push({
+      id: record.id.trim(),
+      displayName: record.displayName.trim(),
+      ...(record.liveOnly === true ? { liveOnly: true as const } : {})
+    });
+  }
+  return valid.length > 0 ? valid : undefined;
 }
 
 function createNonce(): string {

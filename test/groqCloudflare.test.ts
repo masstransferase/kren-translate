@@ -58,7 +58,7 @@ function assertRequest(fetcher: ReturnType<typeof fetchResult>, provider: Compat
   expect(Object.keys(body).filter(key => key !== 'reasoning_effort').sort()).toEqual(['max_tokens', 'messages', 'model', 'response_format', 'stream']);
   if (body.reasoning_effort !== undefined) expect(body.reasoning_effort).toBe('low');
   // Changed 2026-10-15: V244, owner item I18, Groq Fast uses the 120b model.
-  expect(body.model).toBe(fast ? provider === 'groq' ? 'openai/gpt-oss-120b' : '@cf/meta/llama-3.1-8b-instruct' : compatibleDefaultModel(provider));
+  expect(body.model).toBe(fast ? provider === 'groq' ? 'openai/gpt-oss-120b' : '@cf/meta/llama-3.3-70b-instruct-fp8-fast' : compatibleDefaultModel(provider));
   expect(body.stream).toBe(false);
   expect(body.messages[1]).toEqual({ role: 'user', content: input });
   expect(body.messages[0].content).not.toContain(groqSecret);
@@ -198,7 +198,7 @@ describe('V219 reachable panel choices and dictation', () => {
     const models = $('[data-model-preset="tutor.model"] option').map((_i, el) => $(el).attr('value')).get();
     expect(models).toEqual(expect.arrayContaining(provider === 'groq' ? GROQ_MODELS : CLOUDFLARE_TEXT_MODELS));
     // Changed 2026-10-15: V244, owner item I18, Groq Fast defaults to the 120b model.
-    expect($('[data-model-preset="tutor.hintModel"] option[selected]').attr('value')).toBe(provider === 'groq' ? 'openai/gpt-oss-120b' : '@cf/meta/llama-3.1-8b-instruct');
+    expect($('[data-model-preset="tutor.hintModel"] option[selected]').attr('value')).toBe(provider === 'groq' ? 'openai/gpt-oss-120b' : '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
     expect($('[data-command="refreshGroqModels"]').length).toBe(provider === 'groq' ? 1 : 0);
     expect(isCommandMessage({ command: 'refreshGroqModels' })).toBe(true);
   });

@@ -1,6 +1,8 @@
 import {
   DEFAULT_GEMINI_MODEL as coreDefaultGeminiModel,
   DEFAULT_PRO_MODELS as coreDefaultProModels,
+  geminiModelGeneration,
+  isGeminiNonChatModel,
   resolveRetiredGeminiModel,
   normalizeModelSetting as coreNormalizeModelSetting
 } from '@kren/core';
@@ -57,11 +59,6 @@ interface AdvertisedGeminiModel extends GeminiModelOption {
   methods: string[];
 }
 
-interface GeminiGeneration {
-  major: number;
-  minor: number;
-}
-
 /**
  * The one place the default Gemini model is written. It used to be a literal repeated in
  * eight source sites and two package.json settings, so a model upgrade meant ten edits and
@@ -98,7 +95,7 @@ export function geminiModelCatalog(
     .filter((value): value is AdvertisedGeminiModel => value !== undefined)
     .filter((value) => value.id !== 'gemini-3.5-flash')
     .filter((value) => isGeminiChatFamily(value.id))
-    .filter((value) => !isExcludedModelKind(value.id));
+    .filter((value) => !isExcludedGeminiModel(value));
   const textProtected = new Set([
     ...DEFAULT_PRO_MODELS.map((model) => model.id),
     ...(protections.textStoredIds ?? []),
@@ -228,7 +225,7 @@ export async function listGeminiAdvertisedModels(
  */
 export function normalizeProModel(value: unknown): GeminiModelOption | undefined {
   const model = normalizeAdvertisedModel(value);
-  if (!model || !isGeminiChatFamily(model.id) || isExcludedModelKind(model.id) ||
+  if (!model || !isGeminiChatFamily(model.id) || isExcludedGeminiModel(model) ||
       !supportsMethod(model, 'generateContent') || supportsMethod(model, 'bidiGenerateContent')) {
     return undefined;
   }
@@ -262,45 +259,9 @@ function isGeminiChatFamily(id: string): boolean {
   return /^gemini-/iu.test(id);
 }
 
-/** 2026-09-21: image generation, including Nano Banana, is not a KREN chat model. */
-function isImageModel(id: string): boolean {
-  return /(?:^|[-_.])image(?:$|[-_.])/iu.test(id);
-}
-
-/** 2026-09-21: video generation is not a KREN chat model. */
-function isVideoModel(id: string): boolean {
-  return /(?:^|[-_.])video(?:$|[-_.])/iu.test(id);
-}
-
-/** 2026-09-21: omni models mix unsupported modalities and stay out of both reader lists. */
-function isOmniModel(id: string): boolean {
-  return /(?:^|[-_.])omni(?:$|[-_.])/iu.test(id);
-}
-
-/** 2026-09-21: embeddings do not produce a conversational answer. */
-function isEmbeddingModel(id: string): boolean {
-  return /(?:^|[-_.])embedding(?:s)?(?:$|[-_.])/iu.test(id);
-}
-
-/** 2026-09-21: TTS, audio, and transcription models are not reply-model choices. */
-function isSpeechUtilityModel(id: string): boolean {
-  return /(?:^|[-_.])(?:tts|audio|transcrib(?:e|er|ing|ption)?)(?:$|[-_.])/iu.test(id);
-}
-
-/** 2026-09-21: computer-use models have a different request and safety contract. */
-function isComputerUseModel(id: string): boolean {
-  return /(?:^|[-_.])computer-use(?:$|[-_.])/iu.test(id);
-}
-
-function isExcludedModelKind(id: string): boolean {
-  return isImageModel(id) || isVideoModel(id) || isOmniModel(id) ||
-    isEmbeddingModel(id) || isSpeechUtilityModel(id) || isComputerUseModel(id);
-}
-
-/** 2026-09-21: parse only the documented `gemini-major.minor-tier` shape and fail open otherwise. */
-function modelGeneration(id: string): GeminiGeneration | undefined {
-  const match = /^gemini-(\d+)\.(\d+)-/iu.exec(id);
-  return match ? { major: Number(match[1]), minor: Number(match[2]) } : undefined;
+function isExcludedGeminiModel(model: Pick<GeminiModelOption, 'id' | 'displayName'>): boolean {
+  const normalizedDisplayName = model.displayName.toLocaleLowerCase('en-US').replace(/\s+/gu, '-');
+  return isGeminiNonChatModel(model.id) || isGeminiNonChatModel(normalizedDisplayName);
 }
 
 /** 2026-09-21: a dated snapshot is redundant only when its undated sibling is present. */
@@ -314,12 +275,12 @@ function filterCatalogSeries(
   advertised: readonly GeminiModelOption[],
   protectedIds: ReadonlySet<string>
 ): GeminiModelOption[] {
-  const advertisedMajors = advertised.map((model) => modelGeneration(model.id)?.major)
+  const advertisedMajors = advertised.map((model) => geminiModelGeneration(model.id))
     .filter((major): major is number => major !== undefined);
   const highestAdvertised = advertisedMajors.length > 0
     ? Math.max(...advertisedMajors)
     : undefined;
-  const defaultMajors = DEFAULT_PRO_MODELS.map((model) => modelGeneration(model.id)?.major)
+  const defaultMajors = DEFAULT_PRO_MODELS.map((model) => geminiModelGeneration(model.id))
     .filter((major): major is number => major !== undefined);
   const currentSupportedMajor = Math.max(...defaultMajors);
   // 2026-09-21: the floor follows discovery. The current KREN default is the lower bound;
@@ -332,7 +293,7 @@ function filterCatalogSeries(
   return models.filter((model) => {
     const undated = undatedSnapshotId(model.id);
     if (undated && ids.has(undated) && !protectedIds.has(model.id)) return false;
-    const major = modelGeneration(model.id)?.major;
+    const major = geminiModelGeneration(model.id);
     // Unparseable identifiers deliberately survive future naming changes.
     return major === undefined || major >= floor || protectedIds.has(model.id);
   });
@@ -342,7 +303,7 @@ function identifiersAsOptions(
   values: readonly string[] | undefined,
   knownLiveOnlyIds: ReadonlySet<string> = new Set()
 ): GeminiModelOption[] {
-  return (values ?? []).filter((id) => isGeminiChatFamily(id) && !isExcludedModelKind(id))
+  return (values ?? []).filter((id) => isGeminiChatFamily(id) && !isGeminiNonChatModel(id))
     .map((id) => ({
       id,
       displayName: id,

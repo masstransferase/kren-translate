@@ -14,11 +14,9 @@ import { tutorModeModel } from '../tutor/models.js';
 
 // Owner rule 2026-10-15: only models of the gpt-oss-120b / qwen3.8-27b class or larger.
 export const GROQ_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b'];
-export const CLOUDFLARE_TEXT_MODELS = [
-  '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct',
-  '@cf/meta/llama-3-8b-instruct', '@hf/nousresearch/hermes-2-pro-mistral-7b',
-  '@hf/thebloke/deepseek-coder-6.7b-instruct-awq', '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b'
-];
+// 2026-12-14 (I134): Cloudflare retired or deprecated the other five models (HTTP 410);
+// core's CLOUDFLARE_RETIRED_MODELS maps a saved retired id to this one.
+export const CLOUDFLARE_TEXT_MODELS = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
 export function routedModel(provider: string, model: string): string {
   // 2026-10-12: panel controls and every feature share the tutor's ownership check.
   const resolved = isLanguageModelRoutingProvider(provider) ? tutorModeModel(provider, 'thorough', model) : model;
