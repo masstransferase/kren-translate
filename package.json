@@ -2344,7 +2344,7 @@
     "jsonc-parser": "^3.3.1",
     "postcss": "^8.5.29",
     "typescript": "^5.8.3",
-    "vite": "^7.3.7",
+    "vite": "^7.3.8",
     "vitest": "^4.1.11"
   }
 }
