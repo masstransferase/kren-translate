@@ -2329,8 +2329,11 @@
     "harper.js": "^2.4.0"
   },
   "overrides": {
+    "cross-spawn": "^7.1.1",
+    "css-what": "^8.1.0",
     "diff": "^8.0.3",
-    "minimatch": "^11.0.4",
+    "glob": "^14.0.6",
+    "minimatch": "^11.0.8",
     "serialize-javascript": "^7.0.7"
   },
   "devDependencies": {
@@ -2344,7 +2347,7 @@
     "jsonc-parser": "^3.3.1",
     "postcss": "^8.5.29",
     "typescript": "^5.8.3",
-    "vite": "^7.3.7",
+    "vite": "^7.3.8",
     "vitest": "^4.1.11"
   }
 }
